@@ -1,19 +1,89 @@
+# Detection Promotion: Input Injection via GUI Automation (TA0002)
+
+## 1. Situation Summary
+Durante a caça para investigar a ausência de detecções para a técnica Input Injection (TA0002), analisamos o uso de APIs de automação de interface gráfica (`System.Windows.Forms.SendKeys`, `mouse_event`, `SendInput`, etc.) no ambiente. Observamos que o uso dessas APIs, inicialmente volumoso (mais de 2.000 eventos), estava associado estritamente a ferramentas legítimas (como AutoHotkey e projetos internos) ou scripts benignos de "anti-idle" executados por usuários. Após isolar esses comportamentos mapeados, a query restou limpa (zero eventos não justificados). Propomos a promoção dessa query altamente tunada para uma Regra de Detecção ativa.
+
+## 2. Scope and Confidence
+- **Scope:** Microsoft Defender for Endpoint (MDE) e CrowdStrike Falcon LogScale - todos os endpoints cobertos. Janela histórica analisada de 30 dias.
+- **Confidence:** Alta. As queries KQL e FQL foram testadas e refinadas contra dados de produção em ambos os EDRs para remover todo o ruído sistêmico e legítimo conhecido.
+
+## 3. Evidence References
+- **Receipts:** RCPT-03-02
+- **Query Log original:** `.planning/QUERIES/03-02-gui-automation.md`
+- **Findings:** `.planning/FINDINGS.md`
+
+## 4. What Action is Requested
+Solicita-se à equipe de Engenharia de Detecção (ou SOC) a implementação destas queries como *Custom Detection Rules* no Microsoft Defender (MDE) e no CrowdStrike Falcon LogScale, ou sua respectiva conversão para YARA-L no Google SecOps. A regra deve gerar um alerta de severidade Média/Alta sempre que um processo não mapeado tentar invocar bibliotecas e APIs de automação de interface.
+
+## 5. What Remains Unknown
+A vertente da caça voltada para injeções rápidas via dispositivos USB físicos (HYP-01) permanece pendente de análise empírica e não é abordada por esta regra.
+
+---
+
+## 6. Detection Logic
+**Platform:** MDE / KQL
+```kusto
+DeviceProcessEvents
+| where ProcessCommandLine has_any ("[System.Windows.Forms.SendKeys]::SendWait", "mouse_event", "SendInput", "AutoIt", "AutoHotkey", "user32.dll")
+// Exclusões de instaladores e caminhos legítimos do AutoHotkey e AutoIt
+| where FolderPath !contains @"\AppData\Local\Programs\AutoHotkey\"
+| where FolderPath !contains @"\Program Files\AutoHotkey\"
+| where FolderPath !contains @"\Program Files (x86)\AutoIt3\"
+| where FolderPath !contains @"\Program Files\Realtek\"
+| where FileName !startswith "AutoHotkey_" 
+// Exclusões de projetos internos conhecidos
+| where FolderPath !contains @"\projetos\pcomm-automation\"
+// Exclusões de ruído sistêmico
+| where InitiatingProcessFileName !~ "nodemanager.exe"
+// Exclusões de scripts anti-idle / mouse jigglers benignos e chamadas do sistema
+| where ProcessCommandLine !contains "keybd_event(0x91,0,0,0)"
+| where ProcessCommandLine !contains "SendWait('{SCROLLLOCK}')"
+| where ProcessCommandLine !contains "SendWait('{F15}')"
+| where ProcessCommandLine !contains "SendWait('.')"
+| where ProcessCommandLine !contains "NativeMouse"
+| where ProcessCommandLine !contains "public static extern void mouse_event"
+| where ProcessCommandLine !has "LockWorkStation"
+// Exclusões de manipulação de código-fonte
+| where FileName !in~ ("git.exe", "sed.exe")
+```
+
+**Platform:** CrowdStrike Falcon LogScale
+```text
 #event_simpleName=ProcessRollup2
 CommandLine = /(?i)(System\.Windows\.Forms\.SendKeys|user32\.dll|mouse_event|SendInput|AutoIt3\.exe|AutoHotkey\.exe|xdotool)/
-// Exclusões de instaladores e caminhos legítimos do AutoHotkey
+// Exclusões de instaladores e caminhos legítimos do AutoHotkey, AutoIt e Drivers
 CommandLine != "*\\AppData\\Local\\Programs\\AutoHotkey\\*"
 CommandLine != "*\\Program Files\\AutoHotkey\\*"
+CommandLine != "*\\Program Files (x86)\\AutoIt3\\*"
+CommandLine != "*\\Program Files\\Realtek\\*"
 ImageFileName != "AutoHotkey_*"
 // Exclusões de projetos internos conhecidos
 CommandLine != "*\\projetos\\pcomm-automation\\*"
 // Exclusões de ruído sistêmico
 ParentBaseFileName != "nodemanager.exe"
-// Exclusões de scripts anti-idle / mouse jigglers benignos
+CommandLine != "*systemd-run --scope -p CPUQuota*"
+// Exclusões de scripts anti-idle / mouse jigglers benignos e chamadas legítimas
 CommandLine != "*keybd_event(0x91,0,0,0)*"
 CommandLine != "*SendWait('{SCROLLLOCK}')*"
+CommandLine != "*SendWait('{F15}')*"
 CommandLine != "*SendWait('.')*"
 CommandLine != "*NativeMouse*"
 CommandLine != "*public static extern void mouse_event*"
+CommandLine != "*LockWorkStation*"
 // Exclusões de manipulação de código-fonte
 ImageFileName != "*\\git.exe"
 ImageFileName != "*\\sed.exe"
+```
+
+## 7. Required Fields and Data Sources
+- **Table:** `DeviceProcessEvents` (MDE) / `ProcessRollup2` (Falcon)
+- **Fields:** `ProcessCommandLine` / `CommandLine`, `FolderPath`, `FileName` / `ImageFileName`, `InitiatingProcessFileName` / `ParentBaseFileName`
+- **Source:** Logs de telemetria de EDR (Microsoft Defender e CrowdStrike Falcon).
+
+## 8. Tuning Notes
+- Se houver adoção de uma nova ferramenta de automação corporativa de UI (ex: UiPath, BluePrism), os caminhos dos executáveis deverão ser adicionados às exclusões.
+- A regra depende fortemente da inspeção do `ProcessCommandLine`. Se um atacante ofuscar a chamada (ex: powershell em base64 e AMSI não decodificar), a regra na tabela de processos poderá não alertar (dependendo da capacidade de unrolling do MDE).
+
+## 9. Likely False Positives
+- Novos scripts de "Anti-Idle / Mouse Jiggler" desenvolvidos por usuários com strings levemente diferentes das mapeadas.
+- Desenvolvedores utilizando novas bibliotecas de teste end-to-end de UI.
