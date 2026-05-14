@@ -1,19 +1,19 @@
 #event_simpleName=ProcessRollup2
-| CommandLine = /(System\.Windows\.Forms\.SendKeys|user32\.dll|mouse_event|SendInput|AutoIt3\.exe|AutoHotkey\.exe|xdotool)/i
+CommandLine = /(?i)(System\.Windows\.Forms\.SendKeys|user32\.dll|mouse_event|SendInput|AutoIt3\.exe|AutoHotkey\.exe|xdotool)/
 // Exclusões de instaladores e caminhos legítimos do AutoHotkey
-| CommandLine != "*\\AppData\\Local\\Programs\\AutoHotkey\\*"
-| CommandLine != "*\\Program Files\\AutoHotkey\\*"
-| ImageFileName != "AutoHotkey_*"
+CommandLine != "*\\AppData\\Local\\Programs\\AutoHotkey\\*"
+CommandLine != "*\\Program Files\\AutoHotkey\\*"
+ImageFileName != "AutoHotkey_*"
 // Exclusões de projetos internos conhecidos
-| CommandLine != "*\\projetos\\pcomm-automation\\*"
+CommandLine != "*\\projetos\\pcomm-automation\\*"
 // Exclusões de ruído sistêmico
-| ParentBaseFileName != "nodemanager.exe"
+ParentBaseFileName != "nodemanager.exe"
 // Exclusões de scripts anti-idle / mouse jigglers benignos
-| CommandLine != "*keybd_event(0x91,0,0,0)*"
-| CommandLine != "*SendWait('{SCROLLLOCK}')*"
-| CommandLine != "*SendWait('.')*"
-| CommandLine != "*NativeMouse*"
-| CommandLine != "*public static extern void mouse_event*"
+CommandLine != "*keybd_event(0x91,0,0,0)*"
+CommandLine != "*SendWait('{SCROLLLOCK}')*"
+CommandLine != "*SendWait('.')*"
+CommandLine != "*NativeMouse*"
+CommandLine != "*public static extern void mouse_event*"
 // Exclusões de manipulação de código-fonte
-| ImageFileName != "*\\git.exe"
-| ImageFileName != "*\\sed.exe"
+ImageFileName != "*\\git.exe"
+ImageFileName != "*\\sed.exe"
