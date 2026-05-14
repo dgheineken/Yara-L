@@ -1,25 +1,19 @@
-// Tuned Query - Filtrando Falsos Positivos conhecidos importados do tuning do MDE
-(#event_simpleName=ScriptBlock* OR #event_simpleName=ProcessRollup2)
-| (?ScriptBlockText=/(System\.Windows\.Forms\.SendKeys|user32\.dll|mouse_event|SendInput)/i OR CommandLine=/(AutoIt3\.exe|AutoHotkey\.exe|xdotool)/i)
+#event_simpleName=ProcessRollup2
+| CommandLine = /(System\.Windows\.Forms\.SendKeys|user32\.dll|mouse_event|SendInput|AutoIt3\.exe|AutoHotkey\.exe|xdotool)/i
 // Exclusões de instaladores e caminhos legítimos do AutoHotkey
-| CommandLine != /*\\AppData\\Local\\Programs\\AutoHotkey\\*/i
-| CommandLine != /*\\Program Files\\AutoHotkey\\*/i
-| ImageFileName != /.*\\AutoHotkey_.*/i
+| CommandLine != "*\\AppData\\Local\\Programs\\AutoHotkey\\*"
+| CommandLine != "*\\Program Files\\AutoHotkey\\*"
+| ImageFileName != "AutoHotkey_*"
 // Exclusões de projetos internos conhecidos
-| CommandLine != /*\\projetos\\pcomm-automation\\*/i
+| CommandLine != "*\\projetos\\pcomm-automation\\*"
 // Exclusões de ruído sistêmico
 | ParentBaseFileName != "nodemanager.exe"
-// Exclusões de scripts anti-idle / mouse jigglers benignos (verificando no CommandLine e ScriptBlockText)
-| CommandLine != /*keybd_event\(0x91,0,0,0\)/i
-| CommandLine != /*SendWait\('\{SCROLLLOCK\}'\)*/i
-| CommandLine != /*SendWait\('\.'\)/i
-| CommandLine != /*NativeMouse*/i
-| CommandLine != /*public static extern void mouse_event*/i
-| ScriptBlockText != /*keybd_event\(0x91,0,0,0\)/i
-| ScriptBlockText != /*SendWait\('\{SCROLLLOCK\}'\)*/i
-| ScriptBlockText != /*SendWait\('\.'\)/i
-| ScriptBlockText != /*NativeMouse*/i
-| ScriptBlockText != /*public static extern void mouse_event*/i
+// Exclusões de scripts anti-idle / mouse jigglers benignos
+| CommandLine != "*keybd_event(0x91,0,0,0)*"
+| CommandLine != "*SendWait('{SCROLLLOCK}')*"
+| CommandLine != "*SendWait('.')*"
+| CommandLine != "*NativeMouse*"
+| CommandLine != "*public static extern void mouse_event*"
 // Exclusões de manipulação de código-fonte
-| ImageFileName != /.*\\git\.exe/i
-| ImageFileName != /.*\\sed\.exe/i
+| ImageFileName != "*\\git.exe"
+| ImageFileName != "*\\sed.exe"
